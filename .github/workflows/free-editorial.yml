@@ -5,7 +5,7 @@ on:
       timezone: America/Chicago
   workflow_dispatch:
   push:
-    branches: [setup/free-editorial]
+    branches: ['setup/free-editorial*']
     paths: [scripts/editorial-free.mjs, .github/workflows/free-editorial.yml]
 permissions:
   contents: write
