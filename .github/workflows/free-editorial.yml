@@ -10,7 +10,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: free-blog-publisher
+  group: free-blog-publisher-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   publish:
