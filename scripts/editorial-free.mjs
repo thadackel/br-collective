@@ -46,7 +46,7 @@ async function collect(now){
    if(/<(rss|feed)[\s>]/i.test(index.html)){
     const feed=load(index.html,{xml:true});
     feed('item,entry').each((_,el)=>{const item=feed(el);const title=item.find('title').first().text().trim();const url=item.find('link').first().attr('href')||item.find('link').first().text().trim();const date=item.find('pubDate,published').first().text().trim();const raw=item.find('content\\:encoded').first().text()||item.find('content').first().text()||item.find('description,summary').first().text();const text=load(raw).text().replace(/\s+/g,' ').trim().slice(0,4000);if(allowedURL(url)&&recent(date,now,21)&&title.length>15&&text.length>250)articles.push({title,url,published:new Date(date).toISOString(),text,category:source.category});});
-    console.log('Read public feed',new URL(source.url).hostname,'current items:',articles.length);
+    console.log('Read public feed',new URL(source.url).hostname,'current items:',articles.length,'latest date:',feed('item pubDate,entry published').first().text());
     continue;
    }
    const $=load(index.html);const candidates=[];
