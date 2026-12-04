@@ -10,7 +10,11 @@ export const sources=[
  {category:'numismatics',url:'https://www.ngccoin.com/news/'},
  {category:'jewelry',url:'https://www.gia.edu/gia-news-research'},
  {category:'jewelry',url:'https://www.jckonline.com/editorial-articles/'},
- {category:'jewelry',url:'https://nationaljeweler.com/articles'}
+ {category:'jewelry',url:'https://nationaljeweler.com/articles'},
+ {category:'numismatics',url:'https://www.coinnews.net/feed/'},
+ {category:'numismatics',url:'https://coinweek.com/feed/'},
+ {category:'bullion',url:'https://silverinstitute.org/feed/'},
+ {category:'jewelry',url:'https://www.jewelleryfocus.co.uk/feed'}
 ];
 const hosts=sources.map(s=>new URL(s.url).hostname.replace(/^www\./,''));
 export function allowedURL(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&hosts.some(h=>u.hostname===h||u.hostname==='www.'+h);}catch{return false;}}
@@ -22,7 +26,7 @@ async function getPage(url){
   if(!allowedURL(url))throw Error('Source host is not allowed');
   const r=await fetch(url,{redirect:'manual',headers:{'User-Agent':'GoldSilverEditorial/1.0 (+https://batonrougegoldandsilver.com/)'},signal:AbortSignal.timeout(20000)});
   if(r.status>=300&&r.status<400){url=new URL(r.headers.get('location')||'',url).href;continue;}
-  if(!r.ok||!r.headers.get('content-type')?.includes('text/html'))throw Error('Source unavailable');
+  if(!r.ok||!/(html|xml|rss)/i.test(r.headers.get('content-type')||''))throw Error('Source unavailable');
   const chunks=[];let size=0;for await(const chunk of r.body){size+=chunk.length;if(size>1000000)throw Error('Source too large');chunks.push(chunk);}
   return {url,html:Buffer.concat(chunks).toString('utf8')};
  }
@@ -38,7 +42,14 @@ async function collect(now){
  const articles=[];
  for(const source of sources){
   try{
-   const index=await getPage(source.url);const $=load(index.html);const candidates=[];
+   const index=await getPage(source.url);
+   if(/<(rss|feed)[\s>]/i.test(index.html)){
+    const feed=load(index.html,{xml:true});
+    feed('item,entry').each((_,el)=>{const item=feed(el);const title=item.find('title').first().text().trim();const url=item.find('link').first().attr('href')||item.find('link').first().text().trim();const date=item.find('pubDate,published').first().text().trim();const raw=item.find('content\\:encoded,content,description,summary').first().text();const text=load(raw).text().replace(/\s+/g,' ').trim().slice(0,4000);if(allowedURL(url)&&recent(date,now,21)&&title.length>15&&text.length>250)articles.push({title,url,published:new Date(date).toISOString(),text,category:source.category});});
+    console.log('Read public feed',new URL(source.url).hostname,'current items:',articles.length);
+    continue;
+   }
+   const $=load(index.html);const candidates=[];
    $('main a[href],article a[href],h2 a[href],h3 a[href]').each((_,el)=>{
     try{const u=new URL($(el).attr('href'),index.url);u.hash='';const label=$(el).text().trim();if(allowedURL(u.href)&&u.href!==index.url&&label.length>25&&!/[?]/.test(u.href)&&!/\.(pdf|png|jpg|webp)$/i.test(u.pathname))candidates.push(u.href);}catch{}
    });
@@ -48,7 +59,7 @@ async function collect(now){
      const page=await getPage(link);const doc=load(page.html);const published=readPublished(doc);if(!recent(published,now,21))continue;
      const title=doc('meta[property="og:title"]').attr('content')||doc('h1').first().text().trim();
      doc('script,style,nav,header,footer,form,aside').remove();
-     const body=doc('article').first().text().trim()||doc('main').text().trim();const text=body.replace(/\s+/g,' ').slice(0,7000);
+     const body=doc('article').first().text().trim()||doc('main').text().trim();const text=body.replace(/\s+/g,' ').slice(0,4000);
      if(title?.length>15&&text.length>600)articles.push({title,url:page.url,published:new Date(published).toISOString(),text,category:source.category});
     }catch{}
    }
@@ -92,7 +103,7 @@ export function render(a,evidence,indexes,now){
 export async function main(){
  const now=new Date();const pages=JSON.parse(await fs.readFile('data/pages.json','utf8'));
  if(pages.some(p=>p.automationRun===key(now))){console.log('Already published for this Central date');return;}
- const evidence=(await collect(now)).slice(0,10);
+ const gathered=await collect(now);const independent=[];const seen=new Set();for(const item of gathered){const host=new URL(item.url).hostname.replace(/^www\./,'');if(!seen.has(host)){independent.push(item);seen.add(host);}}const evidence=[...independent,...gathered.filter(a=>!independent.includes(a))].slice(0,6);
  console.log('Current source pages:',evidence.map((e,i)=>({i,title:e.title,date:e.published,url:e.url})));
  if(evidence.length<2||!evidence.some(e=>recent(e.published,now)))throw Error('Insufficient fresh evidence; nothing published');
  const context=JSON.stringify(evidence.map((e,index)=>({index,...e})));
