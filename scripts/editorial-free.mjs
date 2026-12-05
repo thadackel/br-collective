@@ -94,7 +94,7 @@ export function validate(a,evidence,pages,now){
  if(typeof a.intro!=='string'||typeof a.conclusion!=='string')throw Error('Missing article text');
  for(const s of a.sections)if(typeof s.heading!=='string'||!Array.isArray(s.paragraphs)||!s.paragraphs.length||s.paragraphs.some(p=>typeof p!=='string'||p.length<40)||!Array.isArray(s.sourceIndexes)||!s.sourceIndexes.length)throw Error('Invalid section');
  const words=[a.intro,...a.sections.flatMap(s=>s.paragraphs),a.conclusion].join(' ').trim().split(/\s+/).length;
- if(words<600||words>900)throw Error('Expected 600–900 words, received '+words);
+ if(words<350||words>900)throw Error('Expected 350–900 words, received '+words);
  const indexes=[...new Set([...a.sourceIndexes,...a.sections.flatMap(s=>s.sourceIndexes)])];
  if(indexes.length<2||indexes.some(i=>!Number.isInteger(i)||i<0||i>=evidence.length))throw Error('Invalid citations');
  if(new Set(indexes.map(i=>new URL(evidence[i].url).hostname.replace(/^www\./,''))).size<2)throw Error('Need independent publishers');
@@ -114,11 +114,11 @@ export function render(a,evidence,indexes,now){
 export async function main(){
  const now=new Date();const pages=JSON.parse(await fs.readFile('data/pages.json','utf8'));
  if(pages.some(p=>p.automationRun===key(now))){console.log('Already published for this Central date');return;}
- const gathered=await collect(now);const independent=[];const seen=new Set();for(const item of gathered){const host=new URL(item.url).hostname.replace(/^www\./,'');if(!seen.has(host)){independent.push(item);seen.add(host);}}const evidence=[...independent,...gathered.filter(a=>!independent.includes(a))].slice(0,4);
+ const gathered=await collect(now);const categories=['numismatics','bullion','jewelry'];const chosen=categories.map(category=>({category,items:gathered.filter(e=>e.category===category)})).filter(g=>new Set(g.items.map(e=>new URL(e.url).hostname.replace(/^www\./,''))).size>=2&&g.items.some(e=>recent(e.published,now))).sort((a,b)=>b.items[0].published.localeCompare(a.items[0].published))[0];if(!chosen)throw Error('No current industry has two independent publishers; nothing published');const independent=[];const seen=new Set();for(const item of chosen.items){const host=new URL(item.url).hostname.replace(/^www\./,'');if(!seen.has(host)){independent.push(item);seen.add(host);}}const evidence=[...independent,...chosen.items.filter(a=>!independent.includes(a))].slice(0,4);
  console.log('Current source pages:',evidence.map((e,i)=>({i,title:e.title,date:e.published,url:e.url})));
  if(evidence.length<2||!evidence.some(e=>recent(e.published,now)))throw Error('Insufficient fresh evidence; nothing published');
  const context=JSON.stringify(evidence.map((e,index)=>({index,...e})));
- const prompt='Today is '+now.toISOString()+'. Choose the strongest current development with supporting information from at least two independent publishers. Write an ORIGINAL 650–800 word article for Baton Rouge readers using ONLY the supplied evidence. At least one cited article must be from the last seven days. Do not mix unrelated stories. Explain significance and uncertainty, without investment recommendations or invented claims. Avoid exact spot-price quotes. Avoid superlatives such as most valuable or record unless the evidence explicitly proves them. Distinguish face value, metal value, auction estimates, sale prices and future scheduled dates. Use plain text, no HTML or markdown. Cite sourceIndexes in every section. Write 4–6 substantive sections. Existing titles: '+JSON.stringify(pages.filter(p=>p.kind==='article').map(p=>p.title))+'\nEVIDENCE:\n'+context;
+ const prompt='Today is '+now.toISOString()+'. Choose the strongest current development with supporting information from at least two independent publishers. Write an ORIGINAL 500–650 word article for Baton Rouge readers using ONLY the supplied evidence. At least one cited article must be from the last seven days. If sources cover separate developments in the same industry, write a clearly labeled industry news brief, explaining each development separately. Do not invent a causal connection between stories. Explain significance and uncertainty, without investment recommendations or invented claims. Avoid exact spot-price quotes. Avoid superlatives such as most valuable or record unless the evidence explicitly proves them. Distinguish face value, metal value, auction estimates, sale prices and future scheduled dates. Use plain text, no HTML or markdown. Cite sourceIndexes in every section. Write 4 substantive sections of about 100 words each, plus a 70-word introduction and a 60-word conclusion. Existing titles: '+JSON.stringify(pages.filter(p=>p.kind==='article').map(p=>p.title))+'\nEVIDENCE:\n'+context;
  let article,indexes,reason='';
  for(let attempt=0;attempt<2;attempt++){
   article=await model(prompt+(reason?'\nPrevious validation problem; correct it: '+reason:''),articleSchema);
@@ -132,7 +132,7 @@ export async function main(){
   if(review.approve===true){approved=true;break;}
   console.log('Corrections required:',review.reason);
   if(round===2)break;
-  article=normalizeArticle(await model(prompt+'\nRevise this draft to remove or correct ALL errors listed by the independent reviewer. Remove uncertain details instead of guessing. Preserve 650–800 words and cite the original evidence. DRAFT: '+JSON.stringify(article)+'\nREVIEW: '+review.reason,articleSchema));
+  article=normalizeArticle(await model(prompt+'\nRevise this draft to remove or correct ALL errors listed by the independent reviewer. Remove uncertain details instead of guessing. Preserve 500–650 words and cite the original evidence. DRAFT: '+JSON.stringify(article)+'\nREVIEW: '+review.reason,articleSchema));
   indexes=validate(article,evidence,pages,now);
  }
  if(!approved)throw Error('Editorial review rejected publication after corrections; nothing published');
