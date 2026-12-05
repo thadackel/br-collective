@@ -49,6 +49,6 @@ test('homepage blog is accessible from desktop and mobile navigation and shows l
 
 test('all external article links use nofollow and retain security attributes',()=>{
  let checked=0;
- for(const p of sourcePages.filter(p=>p.kind==='article')){const $=docs.get(p.path);$('article a[href]').each((_,el)=>{const href=$(el).attr('href');if(!/^https?:/i.test(href)||new URL(href).origin===origin)return;const rel=new Set(($(el).attr('rel')||'').split(/\s+/));for(const token of ['nofollow','noopener','noreferrer'])assert.ok(rel.has(token),p.path+' '+href+' missing '+token);checked++;});}
+ for(const p of report.generated.filter(p=>p.kind==='article')){const $=docs.get(p.path);$('article a[href]').each((_,el)=>{const href=$(el).attr('href');if(!/^https?:/i.test(href)||new URL(href).origin===origin)return;const rel=new Set(($(el).attr('rel')||'').split(/\s+/));for(const token of ['nofollow','noopener','noreferrer'])assert.ok(rel.has(token),p.path+' '+href+' missing '+token);checked++;});}
  assert.ok(checked>0);
 });
