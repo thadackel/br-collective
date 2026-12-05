@@ -39,3 +39,10 @@ test('HTTP routes serve every page, preserve queries in redirects and return gen
 test('new collecting guide includes its photo, publication date and blog listing',()=>{
  const p=sourcePages.find(p=>p.path==='/inherited-coin-collection-checklist-baton-rouge/');assert.ok(p?.current);const $=docs.get(p.path);assert.equal($('h1').text(),p.title);assert.equal($('time').attr('datetime'),p.published);assert.equal($('.archive-note').length,0);assert.ok($('article figure img').attr('src').includes('20160217_153704'));assert.ok(docs.get('/blog-posts/')('a').toArray().some(el=>el.attribs.href===p.path));
 });
+
+test('homepage blog is accessible from desktop and mobile navigation and shows latest articles',()=>{
+ const $=docs.get('/');assert.equal($('.desktop-nav a[href="/blog-posts/"]').text(),'Blog');assert.equal($('.mobile-menu a[href="/blog-posts/"]').text(),'Blog');
+ const latest=sourcePages.filter(p=>p.kind==='article'&&p.current).sort((a,b)=>(b.published||'').localeCompare(a.published||'')).slice(0,2);
+ assert.equal($('.home-blog').length,1);assert.equal($('.home-blog-card').length,latest.length);assert.ok($('.home-blog a[href="/blog-posts/"]').length);
+ latest.forEach((p,i)=>assert.equal($('.home-blog-card h3 a').eq(i).attr('href'),p.path));
+});
