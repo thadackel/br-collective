@@ -86,6 +86,12 @@ export function normalizeArticle(a){
  if(candidate.length>180){const shortened=candidate.slice(0,177);a.description=shortened.slice(0,shortened.lastIndexOf(' '))+'.';}else a.description=candidate;
  return a;
 }
+export function checkRepetition(a){
+ const headings=a.sections.map(s=>s.heading.trim().toLowerCase());
+ if(new Set(headings).size!==headings.length)throw Error('Repeated section headings');
+ const paragraphs=[a.intro,...a.sections.flatMap(s=>s.paragraphs),a.conclusion].map(p=>p.toLowerCase().replace(/[^a-z0-9 ]/g,'').split(/\s+/).filter(Boolean));
+ for(let i=0;i<paragraphs.length;i++)for(let j=0;j<i;j++){const x=new Set(paragraphs[i]),y=new Set(paragraphs[j]);if(Math.min(x.size,y.size)<12)continue;const overlap=[...x].filter(w=>y.has(w)).length;if(overlap/Math.max(x.size,y.size)>0.85)throw Error('Repeated article paragraphs');}
+}
 export function validate(a,evidence,pages,now){
  if(typeof a.title!=='string'||a.title.length<20||a.title.length>110)throw Error('Invalid title');
  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(a.slug)||a.slug.length>100)throw Error('Invalid article address');
@@ -93,6 +99,7 @@ export function validate(a,evidence,pages,now){
  if(!['bullion','numismatics','jewelry'].includes(a.category)||!Array.isArray(a.sections)||a.sections.length<4)throw Error('Invalid article structure');
  if(typeof a.intro!=='string'||typeof a.conclusion!=='string')throw Error('Missing article text');
  for(const s of a.sections)if(typeof s.heading!=='string'||!Array.isArray(s.paragraphs)||!s.paragraphs.length||s.paragraphs.some(p=>typeof p!=='string'||p.length<40)||!Array.isArray(s.sourceIndexes)||!s.sourceIndexes.length)throw Error('Invalid section');
+ checkRepetition(a);
  const words=[a.intro,...a.sections.flatMap(s=>s.paragraphs),a.conclusion].join(' ').trim().split(/\s+/).length;
  if(words<350||words>900)throw Error('Expected 350–900 words, received '+words);
  const indexes=[...new Set([...a.sourceIndexes,...a.sections.flatMap(s=>s.sourceIndexes)])];
@@ -118,7 +125,7 @@ export async function main(){
  console.log('Current source pages:',evidence.map((e,i)=>({i,title:e.title,date:e.published,url:e.url})));
  if(evidence.length<2||!evidence.some(e=>recent(e.published,now)))throw Error('Insufficient fresh evidence; nothing published');
  const context=JSON.stringify(evidence.map((e,index)=>({index,...e})));
- const prompt='Today is '+now.toISOString()+'. Choose the strongest current development with supporting information from at least two independent publishers. Write an ORIGINAL 500–650 word article for Baton Rouge readers using ONLY the supplied evidence. At least one cited article must be from the last seven days. If sources cover separate developments in the same industry, write a clearly labeled industry news brief, explaining each development separately. Do not invent a causal connection between stories. Explain significance and uncertainty, without investment recommendations or invented claims. Avoid exact spot-price quotes. Avoid superlatives such as most valuable or record unless the evidence explicitly proves them. Distinguish face value, metal value, auction estimates, sale prices and future scheduled dates. Use plain text, no HTML or markdown. Cite sourceIndexes in every section. Write 4 substantive sections of about 100 words each, plus a 70-word introduction and a 60-word conclusion. Existing titles: '+JSON.stringify(pages.filter(p=>p.kind==='article').map(p=>p.title))+'\nEVIDENCE:\n'+context;
+ const prompt='Today is '+now.toISOString()+'. Choose the strongest current development with supporting information from at least two independent publishers. Write an ORIGINAL 500–650 word article for Baton Rouge readers using ONLY the supplied evidence. At least one cited article must be from the last seven days. If sources cover separate developments in the same industry, write a clearly labeled industry news brief, explaining each development separately. Do not invent a causal connection between stories. Explain significance and uncertainty, without investment recommendations or invented claims. Avoid exact spot-price quotes. Avoid superlatives such as most valuable or record unless the evidence explicitly proves them. Distinguish face value, metal value, auction estimates, sale prices and future scheduled dates. Use plain text, no HTML or markdown. Cite sourceIndexes in every section. Each heading and paragraph must add distinct information. Never repeat the introduction, sections, or conclusion to meet a word count. Use announced or scheduled when the sale date is in the future. Write 4 substantive sections of about 100 words each, plus a 70-word introduction and a 60-word conclusion. Existing titles: '+JSON.stringify(pages.filter(p=>p.kind==='article').map(p=>p.title))+'\nEVIDENCE:\n'+context;
  let article,indexes,reason='';
  for(let attempt=0;attempt<2;attempt++){
   article=await model(prompt+(reason?'\nPrevious validation problem; correct it: '+reason:''),articleSchema);
@@ -128,7 +135,7 @@ export async function main(){
  let approved=false;
  for(let round=0;round<3;round++){
   console.log('Reviewing draft',round+1,article.title);
-  const review=await model('Verify this article against the evidence. Reject unsupported or copied claims, invented dates, prices, quotations, misleading superlatives and investment advice. Distinguish face value from market value and scheduled events from completed events. Approve only if factual claims are supported. Equivalent paraphrases are supported: do not reject synonyms, formatting, or omissions that do not change meaning. If no concrete unsupported factual claim exists, approve. Give one concise reason of at most 40 words, listing only real factual errors. ARTICLE: '+JSON.stringify(article)+'\nEVIDENCE:\n'+context,{type:'object',required:['approve','reason'],properties:{approve:{type:'boolean'},reason:{type:'string',maxLength:300}}},250);
+  const review=await model('Verify this article against the evidence. Reject unsupported or copied claims, invented dates, prices, quotations, misleading superlatives and investment advice. Reject repeated headings and repeated paragraphs. Distinguish face value from market value and scheduled events from completed events. Approve only if factual claims are supported. Equivalent paraphrases are supported: do not reject synonyms, formatting, or omissions that do not change meaning. If no concrete unsupported factual claim exists, approve. Give one concise reason of at most 40 words, listing only real factual errors. ARTICLE: '+JSON.stringify(article)+'\nEVIDENCE:\n'+context,{type:'object',required:['approve','reason'],properties:{approve:{type:'boolean'},reason:{type:'string',maxLength:300}}},250);
   if(review.approve===true){approved=true;break;}
   console.log('Corrections required:',review.reason);
   if(round===2)break;
