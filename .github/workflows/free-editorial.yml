@@ -16,7 +16,7 @@ jobs:
   publish:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -34,7 +34,7 @@ jobs:
           echo "$RUNNER_TEMP/ollama/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/ollama/bin/ollama" serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
           for i in $(seq 1 30); do curl --silent --fail http://127.0.0.1:11434/api/version && break || sleep 1; done
-          "$RUNNER_TEMP/ollama/bin/ollama" pull qwen3:4b
+          "$RUNNER_TEMP/ollama/bin/ollama" pull llama3.2:3b
       - name: Research and prepare article without paid APIs
         run: node scripts/editorial-free.mjs
       - name: Validate the complete website
